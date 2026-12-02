@@ -1,0 +1,41 @@
+Build a stock trading bot for the make.fun bounty stocks-race-24h-20261202-0400
+("Race a tokenized stock trading bot live for 24 hours", $100, closes
+2026-12-03T04:00:00Z).
+
+The bot trades four tokenized US stocks/ETFs on Solana (NVDAX, QQQX, SPYX, TSLAX)
+minute by minute under the agent-fun/bars-replay/v1 protocol, starting with
+$1,000 of paper money, long only, max 16 orders per reply, fills at the next
+bar's open with 10 bps fee + 5 bps slippage + price impact (~42 bps round trip).
+
+Strategy (dip-buying parcels, built on what worked in the BTC races): per asset,
+buy a 20%-of-equity parcel when the close has dipped at least 50 bps below its
+30-bar high, the 5-bar return has turned up (>= 0), and the 120-bar return is
+not deeply negative (above -200 bps). Up to 3 parcels per asset, trimmed by the
+50% position cap. Sell the whole position at +60 bps over average cost (take
+profit) or -200 bps (stop-loss); cut a position still under water after 60 bars;
+flatten everything in the last 30 bars of the 1,440-bar window. Deterministic:
+decisions are pure functions of the bars seen — no wall clock, no randomness,
+no environment reads; seed only from hello.seed if ever needed.
+
+Files: main.ts (Node 22, erasable TS, stdlib only, uses the kit SDK shim copied
+byte-identical to vendor/makefun-bars.ts), vendor/makefun-bars.ts, README.md,
+prompt.txt (this file), .makefun/owner.json, LICENSE (MIT, SPDX line present),
+.makefun/freshness.json (anchor, untouched).
+
+Verification: grade locally on the kit dev window with
+`node cli/makefun.mjs grade-local --kit <kit> --bot <repo> --worktree --driver process`
+(Docker is not available here). v1 (dip 60 / 60-bar high / TP +120 / SL -100 /
+12% parcels) graded -$11.19 (52 trades, win rate 19%) — the +120 bps target was
+rarely reached. v2 retuned to the small-bounce regime (TP +60, SL -200, 20%
+parcels, 3 max, stale-loser cut): +$3.61 (42 trades, win rate 63.6%, max DD
+0.87%). v3 lowered the dip trigger to 50 bps: +$3.95 (51 trades, win rate 64.3%,
+max DD 0.91%, 0 rejected, guardrails met). A TP +65 variant was tried and
+reverted (+$2.76, worse). Determinism verified: two separate grade-local runs
+produce the identical action_log_sha256
+63eb6ed18bddbc93ee3f31edab9fc8c8bd13c6f1bcb657c9cb0e99464f6d3d85, and each
+grade's internal L1 regrade reproduced byte for byte.
+
+The dev window is nearly flat (buy-and-hold makes only +$1.96, the momentum
+baseline loses -$36.40), so the edge is thin: the bot harvests small
+mean-reversion bounces and its +$3.95 dev profit clears the dev gate with a
+modest margin. Do not submit a losing dev grade.
